@@ -1,0 +1,29 @@
+# NOTE: the hindsight service image/env names follow Hindsight's docs at time of writing - verify against the
+# release you install (https://hindsight.vectorize.io) before relying on them.
+services:
+  postgres:
+    image: postgres:16
+    environment: { POSTGRES_USER: iq, POSTGRES_PASSWORD: iq, POSTGRES_DB: incidentiq }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U iq"], interval: 5s, retries: 10 }
+  hindsight:
+    image: ghcr.io/vectorize-io/hindsight:latest
+    ports: ["8888:8888", "9999:9999"]
+    environment:
+      HINDSIGHT_API_LLM_PROVIDER: ${HINDSIGHT_LLM_PROVIDER:-groq}
+      HINDSIGHT_API_LLM_API_KEY: ${GROQ_API_KEY}
+      HINDSIGHT_API_LLM_MODEL: ${HINDSIGHT_LLM_MODEL:-llama-3.3-70b-versatile}
+    volumes: [hindsightdata:/home/hindsight/.pg0]
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://iq:iq@postgres:5432/incidentiq
+      HINDSIGHT_URL: http://hindsight:8888
+    depends_on: { postgres: { condition: service_healthy } }
+    ports: ["8000:8000"]
+  frontend:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: [backend]
+volumes: { pgdata: {}, hindsightdata: {} }

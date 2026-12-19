@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useRef } from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter, NavLink, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import "./styles.css";
 import Dashboard from "./pages/Dashboard";
 import Incidents from "./pages/Incidents";
@@ -9,33 +9,31 @@ import IncidentPage from "./pages/IncidentPage";
 import MemoryExplorer from "./pages/MemoryExplorer";
 import Insights from "./pages/Insights";
 import Settings from "./pages/Settings";
+import { Background, Navbar, Page, SurfaceCtx, useSpotlight } from "./shell";
 
 function App() {
-  const link = ({ isActive }: { isActive: boolean }) => (isActive ? "active" : "");
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const isHome = useLocation().pathname === "/";
+  useSpotlight();
   return (
-    <div className="shell">
-      <nav className="side" aria-label="Main">
-        <div className="brand">IncidentIQ<small>Evidence-led investigation</small></div>
-        <NavLink to="/" end className={link}>Dashboard</NavLink>
-        <NavLink to="/incidents" className={link}>Incidents</NavLink>
-        <NavLink to="/new" className={link}>New incident</NavLink>
-        <NavLink to="/memory" className={link}>Memory explorer</NavLink>
-        <NavLink to="/insights" className={link}>Patterns &amp; analytics</NavLink>
-        <NavLink to="/settings" className={link}>Settings</NavLink>
-      </nav>
-      <main>
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/incidents" element={<Incidents />} />
-          <Route path="/new" element={<NewIncident />} />
-          <Route path="/incidents/:id" element={<IncidentPage />} />
-          <Route path="/memory" element={<MemoryExplorer />} />
-          <Route path="/insights" element={<Insights />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="*" element={<div className="empty">Page not found.</div>} />
-        </Routes>
+    <SurfaceCtx.Provider value={surfaceRef}>
+      <Background isHome={isHome} surfaceRef={surfaceRef} />
+      <Navbar />
+      <main className="page-wrap">
+        <Page>
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/incidents" element={<Incidents />} />
+            <Route path="/new" element={<NewIncident />} />
+            <Route path="/incidents/:id" element={<IncidentPage />} />
+            <Route path="/memory" element={<MemoryExplorer />} />
+            <Route path="/insights" element={<Insights />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="*" element={<div className="empty">Page not found.</div>} />
+          </Routes>
+        </Page>
       </main>
-    </div>
+    </SurfaceCtx.Provider>
   );
 }
 

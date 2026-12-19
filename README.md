@@ -53,10 +53,13 @@ It reports automatic checks; **relevance and quality still need your own review*
 
 First thing to do on your machine: run the stack, create an outcome, and confirm it appears in the Memory explorer and is recalled by a similar new incident. If the recall result shape differs, fix `app/hindsight_adapter.py` (it is the only file that touches Hindsight).
 
+## UI notes
+Top navbar (collapses to a menu on mobile). The LaserFlow background ([React Bits](https://reactbits.dev), `frontend/src/LaserFlow.tsx`) is one persistent layer: full effect, cursor-reactive, landing on the dashboard panel on Home; dimmed, frozen and pushed to the right edge on other pages so data stays readable and the GPU idles. It falls back to a plain dark gradient without WebGL2, and honours reduced-motion. Verified in headless Chromium (software GL) only; check performance on your own hardware.
+
 ## Known limitations (deliberate for the MVP)
 - No login. `API_TOKEN` is a shared-secret stopgap and the UI does not send it; put real auth in front before hosting.
 - Tables are created with `create_all`, not Alembic migrations.
-- Plain CSS rather than Tailwind; no Playwright/Vitest suites yet (backend tests only).
+- Plain CSS (dark theme only) rather than Tailwind; no Playwright/Vitest suites yet (backend tests only).
 - Investigation runs synchronously inside the request (~10–40 s). A duplicate-click guard exists, but there is no job queue.
 - Recall relevance is whatever Hindsight returns; the model decides applicability, and we show similarities/differences. Hindsight chunks a retained incident into facts, so recalled text may be partial.
 - Secrets are redacted by regex; it will not catch everything. Don't paste customer data.

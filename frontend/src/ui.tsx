@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import type { Ref } from "./api";
 
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
@@ -44,4 +45,29 @@ export function Refs({ refs, index }: { refs: Ref[]; index?: Record<string, { so
       ))}
     </span>
   );
+}
+
+/** Smoothly counts up to `target` (skipped when the user prefers reduced motion). */
+export function useCountUp(target: number | null | undefined, ms = 800) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    if (target == null) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setV(target); return; }
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / ms);
+      setV(target * (1 - Math.pow(1 - t, 3)));
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms]);
+  return target == null ? null : Number.isInteger(target) ? Math.round(v) : Math.round(v * 10) / 10;
+}
+
+export function CountTile({ value, label, to }: { value: number | null | undefined; label: string; to?: string }) {
+  const n = useCountUp(value);
+  const body = <><div className="n">{n ?? "—"}</div><div className="l">{label}</div></>;
+  return to ? <Link to={to} className="card tile link">{body}</Link> : <div className="card tile">{body}</div>;
 }

@@ -1,15 +1,16 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { Async, SeverityBadge, StatusBadge, fmt, useAsync } from "../ui";
 
 const STATUSES = ["NEW", "TRIAGED", "INVESTIGATING", "AWAITING_APPROVAL", "RESOLVING", "VERIFYING", "RESOLVED", "ESCALATED", "FAILED", "REOPENED"];
 
 export default function Incidents() {
-  const [q, setQ] = useState("");
-  const [status, setStatus] = useState("");
-  const [severity, setSeverity] = useState("");
-  const [environment, setEnvironment] = useState("");
+  const [sp] = useSearchParams();
+  const [q, setQ] = useState(sp.get("q") ?? "");
+  const [status, setStatus] = useState(sp.get("status") ?? "");
+  const [severity, setSeverity] = useState(sp.get("severity") ?? "");
+  const [environment, setEnvironment] = useState(sp.get("environment") ?? "");
   const [page, setPage] = useState(1);
   const nav = useNavigate();
   const params = new URLSearchParams({ page: String(page), page_size: "15" });
@@ -23,7 +24,7 @@ export default function Incidents() {
   const pages = d ? Math.max(1, Math.ceil(d.total / d.page_size)) : 1;
   return (
     <>
-      <div className="row spread"><h1>Incidents</h1><Link to="/new"><button className="primary">New incident</button></Link></div>
+      <div className="row spread"><h1 style={{ margin: 0 }}>Incidents</h1><Link to="/new"><button className="primary">New incident</button></Link></div>
       <div className="card cols" style={{ gridTemplateColumns: "2fr 1fr 1fr 1fr" }}>
         <div><label htmlFor="q">Search</label><input id="q" value={q} onChange={reset(setQ)} placeholder="title, description, service, ID" /></div>
         <div><label htmlFor="st">Status</label><select id="st" value={status} onChange={reset(setStatus)}><option value="">All</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></div>

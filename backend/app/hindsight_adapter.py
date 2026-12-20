@@ -3,6 +3,7 @@
 Nothing in this module fakes memory. If Hindsight is unreachable the methods raise MemoryUnavailable and
 callers label the investigation as memory-unavailable.
 """
+import time
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -50,6 +51,17 @@ class HindsightMemory:
         self.enabled = settings.hindsight_enabled
         self._client = None
         self._bank_ready = False
+        self._down_until = 0.0      # circuit breaker: after a failure, fail fast instead of waiting on timeouts again
+        self._status_cache: tuple[float, dict] | None = None
+
+    BREAKER_SECONDS = 20.0
+
+    def _check_breaker(self) -> None:
+        if time.monotonic() < self._down_until:
+            raise MemoryUnavailable("Memory service recently failed; skipping calls for a few seconds")
+
+    def _trip(self) -> None:
+        self._down_until = time.monotonic() + self.BREAKER_SECONDS
 
     def _get_client(self):
         if not self.enabled:
@@ -61,12 +73,14 @@ class HindsightMemory:
         return self._client
 
     def _ensure_bank(self) -> None:
+        self._check_breaker()
         if self._bank_ready:
             return
         c = self._get_client()
         try:
             c.create_bank(self.s.hindsight_bank, retain_mission=RETAIN_MISSION, reflect_mission=REFLECT_MISSION)
         except Exception as e:  # noqa: BLE001 - any transport/API failure means memory is unavailable
+            self._trip()
             raise MemoryUnavailable(f"Could not create/configure memory bank: {type(e).__name__}: {str(e)[:200]}")
         self._bank_ready = True
 
@@ -74,6 +88,13 @@ class HindsightMemory:
         if not self.enabled:
             return {"state": "disabled", "message": "HINDSIGHT_ENABLED=false", "url": self.s.hindsight_url, "bank": self.s.hindsight_bank}
         import httpx
+        if self._status_cache and time.monotonic() - self._status_cache[0] < 10:
+            return self._status_cache[1]
+        res = self._probe(httpx)
+        self._status_cache = (time.monotonic(), res)
+        return res
+
+    def _probe(self, httpx) -> dict:
         try:
             r = httpx.get(f"{self.s.hindsight_url.rstrip('/')}/health", timeout=5)
             ok = r.status_code == 200
@@ -88,6 +109,7 @@ class HindsightMemory:
             resp = self._get_client().recall(bank_id=self.s.hindsight_bank, query=query,
                                              max_tokens=self.s.recall_max_tokens, budget="mid")
         except Exception as e:  # noqa: BLE001
+            self._trip()
             raise MemoryUnavailable(f"Recall failed: {type(e).__name__}: {str(e)[:200]}")
         hits = []
         for r in (resp.results or []):
@@ -108,6 +130,7 @@ class HindsightMemory:
                                              tags=tags, metadata={k: str(v) for k, v in metadata.items()},
                                              context="Incident outcome record from IncidentIQ", update_mode="replace")
         except Exception as e:  # noqa: BLE001
+            self._trip()
             raise MemoryUnavailable(f"Retain failed: {type(e).__name__}: {str(e)[:200]}")
         return {"success": bool(getattr(resp, "success", True)), "operation_id": getattr(resp, "operation_id", None),
                 "items_count": getattr(resp, "items_count", None)}
@@ -117,5 +140,6 @@ class HindsightMemory:
         try:
             resp = self._get_client().reflect(bank_id=self.s.hindsight_bank, query=query, budget="low")
         except Exception as e:  # noqa: BLE001
+            self._trip()
             raise MemoryUnavailable(f"Reflect failed: {type(e).__name__}: {str(e)[:200]}")
         return {"text": resp.text, "abstained": getattr(resp, "abstained", None)}

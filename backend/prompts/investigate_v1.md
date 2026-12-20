@@ -14,7 +14,7 @@ Rules:
 - Never invent an incident, memory id, log line, system state, or a successful resolution. Only use memory ids present in `memories`.
 - Never claim a root cause is confirmed. Use `confidence` as a rough qualitative estimate (low/medium/high), not a calibrated probability.
 - Prefer read-only diagnostic steps first. Do not claim to have executed or changed anything. Changes are proposals only and need human approval.
-- Cite evidence with `{"evidence_id": "E1", "line_start": 12, "line_end": 14}` using ids and line numbers from `evidence`.
+- Each evidence item lists de-duplicated log groups: `{"lines":[first,last],"count":n,"level","ts","text"}` (a group repeated `count` times between those original line numbers). Cite evidence with `{"evidence_id": "E1", "line_start": 12, "line_end": 14}` using ids and line numbers from `lines`. If `memories` is absent, `memory_status` explains why there is no history.
 - A memory with outcome_status other than VERIFIED must be described as unverified/failed/partial, never as a known fix. A FAILED memory is a warning about what not to repeat.
 - Be concise. Give a brief auditable rationale, not step-by-step reasoning.
 

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, type IncidentDetail, type Investigation, type Recommendation } from "../api";
-import { Async, OutcomeBadge, Refs, RiskBadge, SeverityBadge, StatusBadge, fmt, useAsync } from "../ui";
+import { Async, OutcomeBadge, Refs, RiskBadge, SeverityBadge, StatusBadge, TableScroll, fmt, useAsync, useDocumentTitle } from "../ui";
 
 const NEEDS_REASON = ["REOPENED", "ESCALATED", "FAILED"];
 
@@ -9,6 +9,7 @@ export default function IncidentPage() {
   const { id = "" } = useParams();
   const q = useAsync(() => api.incident(id), [id]);
   const inc = q.data;
+  useDocumentTitle(inc ? `${inc.ref} ${inc.title}` : "Incident");
   return (
     <Async {...q} retry={q.reload}>
       {inc && (
@@ -83,12 +84,13 @@ function EvidenceSection({ inc, reload }: { inc: IncidentDetail; reload: () => v
             {e.redaction_count > 0 && <span className="badge warn" style={{ marginLeft: 8 }}>{e.redaction_count} secret(s) redacted</span>}</summary>
           {e.summary.injection_like_lines?.length > 0 && <div className="banner warn" style={{ marginTop: 8 }}>Instruction-like text at lines {e.summary.injection_like_lines.join(", ")}. It is treated as data and never followed.</div>}
           {e.summary.omitted_groups > 0 && <div className="banner info" style={{ marginTop: 8 }}>{e.summary.omitted_groups} low-priority groups ({e.summary.omitted_lines} lines) were left out of the model context.</div>}
-          <table style={{ marginTop: 8 }}>
-            <thead><tr><th>Lines</th><th>Level</th><th>Count</th><th>Excerpt</th></tr></thead>
+          <TableScroll label={`Log groups for evidence E${n + 1}`}><table style={{ marginTop: 8 }}>
+            <caption className="sr-only">De-duplicated log lines with original line numbers</caption>
+            <thead><tr><th scope="col">Lines</th><th scope="col">Level</th><th scope="col">Count</th><th scope="col">Excerpt</th></tr></thead>
             <tbody>{e.groups.map((g, i) => (
               <tr key={i}><td className="mono">{g.first_line === g.last_line ? g.first_line : `${g.first_line}–${g.last_line}`}</td><td>{g.level}</td><td>×{g.count}</td><td className="mono">{g.excerpt}</td></tr>
             ))}</tbody>
-          </table>
+          </table></TableScroll>
         </details>
       ))}
       <details className="card"><summary>Attach more logs</summary>
@@ -104,14 +106,22 @@ function InvestigationSection({ inc, reload }: { inc: IncidentDetail; reload: ()
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const latest: Investigation | undefined = inc.investigations[inc.investigations.length - 1];
-  const run = async () => {
-    setBusy(true); setErr(null);
-    try { await api.investigate(inc.id); reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  const [reused, setReused] = useState(false);
+  const run = async (force = false) => {
+    setBusy(true); setErr(null); setReused(false);
+    try { const r = await api.investigate(inc.id, force); setReused(Boolean(r.reused)); reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   return (
     <>
       <div className="row spread"><h2>Investigation</h2>
-        <button className="primary" onClick={run} disabled={busy}>{busy ? "Investigating… (can take ~30s)" : latest ? "Re-run investigation" : "Start investigation"}</button></div>
+        <button className="primary" onClick={() => run(false)} disabled={busy} aria-busy={busy}>{busy ? "Investigating… (can take ~30s)" : latest ? "Re-run investigation" : "Start investigation"}</button></div>
+      <div role="status" aria-live="polite">
+        {busy && <span className="sr-only">Investigation running</span>}
+        {reused && (
+          <div className="banner info">Nothing has changed since the last investigation (same evidence, memory and prompt), so it was reused and no tokens were spent.
+            {" "}<button onClick={() => run(true)} disabled={busy}>Run again anyway</button></div>
+        )}
+      </div>
       {err && <div className="banner bad" role="alert">{err}</div>}
       {!latest && <div className="card empty">Not investigated yet.</div>}
       {latest && <InvestigationView v={latest} />}
@@ -176,13 +186,16 @@ function InvestigationView({ v }: { v: Investigation }) {
   );
 }
 
-function RecommendationsSection({ recs, reload }: { recs: Recommendation[]; reload: () => void }) {
+function RecommendationsSection({ recs: all, reload }: { recs: Recommendation[]; reload: () => void }) {
+  const recs = all.filter((r) => r.status !== "superseded");
+  const older = all.length - recs.length;
   return (
     <>
       <h2>Recommended next steps</h2>
       <div className="banner info">IncidentIQ never executes anything. These are suggestions for a human to carry out.</div>
       {recs.length === 0 && <div className="card empty">No recommendations yet.</div>}
       {recs.map((r) => <RecCard key={r.id} r={r} reload={reload} />)}
+      {older > 0 && <p className="muted">{older} suggestion{older === 1 ? "" : "s"} from earlier analyses were replaced by the latest investigation.</p>}
     </>
   );
 }
@@ -205,8 +218,8 @@ function RecCard({ r, reload }: { r: Recommendation; reload: () => void }) {
       <Refs refs={r.evidence_refs} />
       {r.status === "proposed" || r.status === "deferred" ? (
         <div className="row" style={{ marginTop: 8 }}>
-          <input aria-label="Decision note" placeholder={r.approval_required ? "Approval note (required to accept)" : "Note (optional)"} value={note} onChange={(e) => setNote(e.target.value)} style={{ maxWidth: 360 }} />
-          <button onClick={() => decide("accepted")}>Accept</button><button onClick={() => decide("deferred")}>Defer</button><button onClick={() => decide("rejected")}>Reject</button>
+          <input aria-label={`Decision note for: ${r.action}`} placeholder={r.approval_required ? "Approval note (required to accept)" : "Note (optional)"} value={note} onChange={(e) => setNote(e.target.value)} style={{ maxWidth: 360 }} />
+          <button onClick={() => decide("accepted")} aria-label={`Accept: ${r.action}`}>Accept</button><button onClick={() => decide("deferred")} aria-label={`Defer: ${r.action}`}>Defer</button><button onClick={() => decide("rejected")} aria-label={`Reject: ${r.action}`}>Reject</button>
         </div>
       ) : r.decision_note ? <div className="muted">Note: {r.decision_note}</div> : null}
       {err && <div className="banner bad" role="alert" style={{ marginTop: 8 }}>{err}</div>}

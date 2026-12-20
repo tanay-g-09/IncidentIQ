@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type MutableRefObject, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import LaserFlow from "./LaserFlow";
 import "./LaserFlow.css";
@@ -40,7 +40,7 @@ export function Background({ isHome, surfaceRef }: { isHome: boolean; surfaceRef
         mouseInteraction={isHome}
         paused={!isHome}
         revealImage={undefined}
-        dpr={undefined}
+        dpr={isHome ? (narrow ? 1 : 1.25) : 1}
       />
     </div>
   );
@@ -67,6 +67,12 @@ export function Navbar() {
   const h = useHealth();
   useEffect(() => setOpen(false), [loc.pathname]);
   useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); document.getElementById("menu-toggle")?.focus(); } };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+  useEffect(() => {
     const on = () => setScrolled(window.scrollY > 8);
     on();
     window.addEventListener("scroll", on, { passive: true });
@@ -78,7 +84,7 @@ export function Navbar() {
     <header className={`topbar${scrolled ? " scrolled" : ""}`}>
       <div className="topbar-in">
         <Link to="/" className="brand"><span className="brand-mark" />IncidentIQ</Link>
-        <nav className={`nav-links${open ? " open" : ""}`} aria-label="Main">
+        <nav id="main-nav" className={`nav-links${open ? " open" : ""}`} aria-label="Main">
           <NavLink to="/" end>Home</NavLink>
           <NavLink to="/incidents">Incidents</NavLink>
           <NavLink to="/memory">Memory</NavLink>
@@ -86,11 +92,11 @@ export function Navbar() {
           <NavLink to="/settings">Settings</NavLink>
         </nav>
         <div className="pills">
-          <Link to="/settings" className="pill" title={`Hindsight memory: ${h?.memory ?? "checking…"}`}><span className={`dot ${mem}`} />Memory</Link>
-          <Link to="/settings" className="pill" title={`LLM provider: ${h?.llm ?? "checking…"}`}><span className={`dot ${llm}`} />AI</Link>
+          <Link to="/settings" className="pill" aria-label={`Memory service: ${h?.memory ?? "checking"}`} title={`Hindsight memory: ${h?.memory ?? "checking…"}`}><span className={`dot ${mem}`} aria-hidden="true" />Memory</Link>
+          <Link to="/settings" className="pill" aria-label={`AI provider: ${h?.llm ?? "checking"}`} title={`LLM provider: ${h?.llm ?? "checking…"}`}><span className={`dot ${llm}`} aria-hidden="true" />AI</Link>
         </div>
         <Link to="/new" className="nav-cta">New incident</Link>
-        <button className="burger" aria-label="Toggle menu" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "✕" : "☰"}</button>
+        <button id="menu-toggle" className="burger" aria-label={open ? "Close menu" : "Open menu"} aria-controls="main-nav" aria-expanded={open} onClick={() => setOpen(!open)}><span aria-hidden="true">{open ? "✕" : "☰"}</span></button>
       </div>
     </header>
   );
@@ -99,7 +105,14 @@ export function Navbar() {
 /** Re-keyed per route: children fade/rise in with a short stagger (CSS only). */
 export function Page({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
-  useEffect(() => { window.scrollTo({ top: 0 }); }, [pathname]);
+  const shown = useRef(pathname);  // compare paths (not a "first run" flag) so React StrictMode's double effect can't steal focus on load
+  useEffect(() => {
+    if (shown.current === pathname) return;
+    shown.current = pathname;
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    // Move keyboard/screen-reader focus to the new page without a visible ring (skip-link and tab order restart here).
+    document.getElementById("main")?.focus({ preventScroll: true });
+  }, [pathname]);
   return <div className="page" key={pathname}>{children}</div>;
 }
 

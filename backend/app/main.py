@@ -177,8 +177,9 @@ def list_incidents(q: str | None = None, status: str | None = None, severity: st
         if val:
             stmt = stmt.where(col == val)
     if q:
-        like = f"%{q}%"
-        stmt = stmt.where(or_(Incident.title.ilike(like), Incident.description.ilike(like), Incident.ref.ilike(like), Incident.service.ilike(like)))
+        esc = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{esc}%"
+        stmt = stmt.where(or_(*(c.ilike(like, escape="\\") for c in (Incident.title, Incident.description, Incident.ref, Incident.service))))
     total = db.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
     rows = db.execute(stmt.order_by(Incident.created_at.desc()).offset((page - 1) * page_size).limit(page_size)).scalars().all()
     return {"items": [ser_incident(r) for r in rows], "total": total, "page": page, "page_size": page_size}
@@ -233,14 +234,14 @@ def add_evidence(iid: str, body: EvidenceIn, db: Session = Depends(get_db), s: S
 
 # ---------------- investigations ----------------
 @app.post("/api/incidents/{iid}/investigations", status_code=201, dependencies=[Depends(require_token)])
-def start_investigation(iid: str, db: Session = Depends(get_db), llm: LLMProvider = Depends(get_llm),
+def start_investigation(iid: str, force: bool = False, db: Session = Depends(get_db), llm: LLMProvider = Depends(get_llm),
                         mem: MemoryProvider = Depends(get_memory), s: Settings = Depends(get_settings)):
     inc = _get_incident(db, iid)
     try:
-        inv = run_investigation(db, inc, llm, mem, s)
+        inv, reused = run_investigation(db, inc, llm, mem, s, force=force)
     except InvestigationConflict as e:
         raise HTTPException(409, str(e))
-    return ser_inv(inv)
+    return {**ser_inv(inv), "reused": reused}
 
 
 @app.get("/api/investigations/{vid}", dependencies=[Depends(require_token)])
@@ -257,6 +258,10 @@ def decide(rid: str, body: DecisionIn, db: Session = Depends(get_db)):
     r = db.get(Recommendation, rid)
     if not r:
         raise HTTPException(404, "Recommendation not found")
+    if r.status in ("accepted", "rejected"):
+        raise HTTPException(409, f"This recommendation was already {r.status}; decisions are final (see audit trail)")
+    if r.status == "superseded":
+        raise HTTPException(409, "This recommendation belongs to an older analysis and was superseded by a newer investigation")
     if r.approval_required and body.decision == "accepted" and not (body.note and body.note.strip()):
         raise HTTPException(422, "Accepting a recommendation that requires approval needs an approval note")
     r.status, r.decision_note, r.decided_by, r.decided_at = body.decision, body.note, body.decided_by, datetime.now(timezone.utc)
@@ -342,7 +347,7 @@ def analytics(db: Session = Depends(get_db)):
         "incidents": {"total": len(incs), "open": len(open_), "critical_open": sum(1 for i in open_ if i.severity == "critical"),
                       "by_status": by("status"), "by_severity": by("severity"), "by_category": by("category")},
         "resolution": {"resolved_count": len(res_hours), "mean_hours_to_resolve": avg(res_hours)},
-        "recommendations": {"total": len(recs), **{k: sum(1 for r in recs if r.status == k) for k in ("proposed", "accepted", "rejected", "deferred")}},
+        "recommendations": {"total": len(recs), **{k: sum(1 for r in recs if r.status == k) for k in ("proposed", "accepted", "rejected", "deferred", "superseded")}},
         "outcomes": {"total": len(outs), **{k: sum(1 for o in outs if o.outcome_status == k) for k in ("VERIFIED", "UNVERIFIED", "FAILED", "PARTIAL")},
                      "retained": sum(1 for o in outs if o.retain_status == "retained")},
         "investigations": {"total": len(invs), "completed": len(done), "failed": sum(1 for v in invs if v.status == "failed"),

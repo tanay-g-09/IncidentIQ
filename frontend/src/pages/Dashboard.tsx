@@ -1,9 +1,10 @@
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useSurface } from "../shell";
-import { Async, CountTile, SeverityBadge, StatusBadge, fmt, useAsync } from "../ui";
+import { Async, CountTile, SeverityBadge, StatusBadge, TableScroll, fmt, useAsync, useDocumentTitle } from "../ui";
 
 export default function Dashboard() {
+  useDocumentTitle("Home");
   const surfaceRef = useSurface();
   const ov = useAsync(api.overview);
   const recent = useAsync(() => api.incidents("page_size=6"));
@@ -24,10 +25,10 @@ export default function Dashboard() {
 
       <div className="surface-panel" ref={surfaceRef}>
         {status.data && status.data.memory.state !== "up" && (
-          <div className="banner warn">Memory (Hindsight) is {status.data.memory.state}: investigations will run <b>without</b> historical recall. {status.data.memory.message}</div>
+          <div className="banner warn" role="status">Memory (Hindsight) is {status.data.memory.state}: investigations will run <b>without</b> historical recall. {status.data.memory.message}</div>
         )}
         {status.data && !status.data.llm.configured && (
-          <div className="banner warn">No LLM provider key configured. You can create incidents and see the evidence pack, but AI investigation is unavailable.</div>
+          <div className="banner warn" role="status">No LLM provider key configured. You can create incidents and see the evidence pack, but AI investigation is unavailable.</div>
         )}
         <Async {...ov} retry={ov.reload}>
           {o && (
@@ -46,7 +47,7 @@ export default function Dashboard() {
             <div className="card empty">No incidents yet. <Link to="/new">Create the first one</Link>.</div>
           ) : (
             <div className="card" style={{ padding: 0 }}>
-              <table>
+              <TableScroll label="Recent incidents"><table>
                 <thead><tr><th>ID</th><th>Title</th><th>Service</th><th>Severity</th><th>Status</th><th>Created</th></tr></thead>
                 <tbody>
                   {recent.data?.items.map((i) => (
@@ -57,7 +58,7 @@ export default function Dashboard() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></TableScroll>
             </div>
           )}
         </Async>

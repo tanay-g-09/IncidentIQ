@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type MemoryGroup } from "../api";
-import { OutcomeBadge } from "../ui";
+import { OutcomeBadge, useDocumentTitle } from "../ui";
 
 export default function MemoryExplorer() {
+  useDocumentTitle("Memory explorer");
   const [q, setQ] = useState("");
   const [res, setRes] = useState<{ state: string; message: string; results: MemoryGroup[] } | null>(null);
   const [ref, setRef] = useState<{ state: string; text: string | null; message?: string } | null>(null);
@@ -28,6 +29,7 @@ export default function MemoryExplorer() {
         <button className="primary" disabled={busy}>Recall</button>
         <button type="button" onClick={reflect} disabled={busy || q.length < 3}>Reflect</button>
       </form>
+      <p className="sr-only" role="status" aria-live="polite">{busy ? "Searching memory" : res ? `${res.results.length} memories found` : ""}</p>
       {err && <div className="banner bad" role="alert">{err}</div>}
       {res && res.state !== "ok" && <div className="banner bad">Memory {res.state}. {res.message}</div>}
       {res?.state === "ok" && res.results.length === 0 && <div className="card empty">No memories matched. Memory only contains outcomes that have been recorded and retained.</div>}

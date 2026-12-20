@@ -4,25 +4,37 @@ export class ApiError extends Error {
   }
 }
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
+/** FastAPI validation errors arrive as [{loc, msg}]; show them as readable sentences. */
+function describe(detail: unknown, fallback: string): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail.map((d) => `${Array.isArray(d?.loc) ? d.loc.filter((x: unknown) => x !== "body").join(".") + ": " : ""}${d?.msg ?? "invalid"}`).join("; ");
+  }
+  return fallback;
+}
+
+async function req<T>(path: string, init?: RequestInit, timeoutMs = 30_000): Promise<T> {
   let res: Response;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
-  } catch {
+    res = await fetch(path, { headers: { "Content-Type": "application/json" }, signal: ctl.signal, ...init });
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw new ApiError(0, "The request timed out. Check the server and try again.");
     throw new ApiError(0, "Cannot reach the IncidentIQ API. Is the backend running?");
+  } finally {
+    clearTimeout(timer);
   }
   if (!res.ok) {
     let detail = res.statusText;
-    try {
-      const j = await res.json();
-      detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
-    } catch { /* ignore */ }
+    try { detail = describe((await res.json()).detail, res.statusText); } catch { /* ignore */ }
     throw new ApiError(res.status, detail);
   }
   return res.json() as Promise<T>;
 }
 
-const post = <T,>(p: string, body?: unknown) => req<T>(p, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+const post = <T,>(p: string, body?: unknown, timeoutMs?: number) =>
+  req<T>(p, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }, timeoutMs);
 
 export type Ref = { evidence_id: string; line_start: number; line_end: number };
 export type Incident = {
@@ -42,7 +54,7 @@ export type Recommendation = {
 };
 export type Comparison = { memory_id: string; incident_ref: string | null; relevant: boolean; why: string; similarities: string[]; differences: string[]; outcome_status: string; caveats: string };
 export type Investigation = {
-  id: string; status: string; error: string | null; provider: string; model: string; prompt_version: string;
+  id: string; status: string; reused?: boolean; error: string | null; provider: string; model: string; prompt_version: string;
   memory_status: string; memory_message: string; warnings: string[]; created_at: string;
   input_tokens: number | null; output_tokens: number | null; llm_calls: number; llm_retries: number; latency_ms: number | null;
   truncation: { omitted_groups?: number; details?: string[] };
@@ -88,7 +100,7 @@ export const api = {
   create: (b: unknown) => post<Incident>("/api/incidents", b),
   transition: (id: string, target: string, reason?: string) => post<Incident>(`/api/incidents/${id}/transition`, { target, reason }),
   addEvidence: (id: string, b: unknown) => post(`/api/incidents/${id}/evidence`, b),
-  investigate: (id: string) => post<Investigation>(`/api/incidents/${id}/investigations`),
+  investigate: (id: string, force = false) => post<Investigation>(`/api/incidents/${id}/investigations${force ? "?force=true" : ""}`, undefined, 150_000),
   decide: (rid: string, decision: string, note: string) => post<Recommendation>(`/api/recommendations/${rid}/decision`, { decision, note }),
   outcome: (id: string, b: unknown) => post<Outcome>(`/api/incidents/${id}/outcome`, b),
   retryRetain: (oid: string) => post<Outcome>(`/api/outcomes/${oid}/retain`),

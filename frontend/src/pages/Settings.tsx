@@ -1,7 +1,8 @@
 import { api } from "../api";
-import { Async, useAsync } from "../ui";
+import { Async, useDocumentTitle, useAsync } from "../ui";
 
 export default function Settings() {
+  useDocumentTitle("Settings");
   const s = useAsync(api.status);
   const d = s.data;
   return (

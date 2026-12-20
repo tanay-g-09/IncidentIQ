@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
+import { useDocumentTitle } from "../ui";
 
 const MAX_BYTES = 200_000;
 
 export default function NewIncident() {
+  useDocumentTitle("New incident");
   const nav = useNavigate();
   const [f, setF] = useState({ title: "", description: "", severity: "medium", category: "application", environment: "staging", service: "", simulated: false });
   const [logs, setLogs] = useState("");
@@ -46,7 +48,7 @@ export default function NewIncident() {
           <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" style={{ width: "auto" }} checked={f.simulated} onChange={(e) => setF({ ...f, simulated: e.target.checked })} /> This is a simulated / test incident</label>
         </div>
         <div className="card">
-          <h3 style={{ marginTop: 0 }}>Log evidence (optional)</h3>
+          <h2 style={{ marginTop: 0, fontSize: 16 }}>Log evidence (optional)</h2>
           <div className="banner info">Data handling: credentials, tokens and key-like strings are redacted before storage and before anything is sent to the model. Raw originals are not kept. Don&apos;t paste customer data. Limit: {MAX_BYTES.toLocaleString()} bytes of text.</div>
           <div className="field"><label htmlFor="file">Upload a text log</label><input id="file" type="file" accept=".log,.txt,.out,text/plain" onChange={(e) => onFile(e.target.files?.[0])} /></div>
           <div className="field"><label htmlFor="logs">…or paste logs</label><textarea id="logs" value={logs} onChange={(e) => { setLogs(e.target.value); setSource("pasted"); }} spellCheck={false} /></div>

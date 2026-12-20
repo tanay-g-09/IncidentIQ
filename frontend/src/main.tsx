@@ -18,8 +18,9 @@ function App() {
   return (
     <SurfaceCtx.Provider value={surfaceRef}>
       <Background isHome={isHome} surfaceRef={surfaceRef} />
+      <a href="#main" className="skip-link">Skip to main content</a>
       <Navbar />
-      <main className="page-wrap">
+      <main id="main" tabIndex={-1} className="page-wrap">
         <Page>
           <Routes>
             <Route path="/" element={<Dashboard />} />

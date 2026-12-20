@@ -5,8 +5,9 @@ from .schemas import OutcomeIn
 
 
 def derive_status(o: OutcomeIn) -> str:
-    """VERIFIED only when the cause is confirmed AND verification explicitly passed with a stated method."""
-    if o.root_cause_status == "CONFIRMED" and o.verification_passed is True and o.verification_method.strip():
+    """VERIFIED only when a root cause is stated and confirmed AND verification explicitly passed with a stated method."""
+    if (o.root_cause_status == "CONFIRMED" and o.root_cause.strip() and o.verification_passed is True
+            and o.verification_method.strip()):
         return "VERIFIED"
     if o.verification_passed is False:
         return "FAILED"

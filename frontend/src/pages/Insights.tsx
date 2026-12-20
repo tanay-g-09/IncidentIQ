@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { Async, fmt, useAsync } from "../ui";
+import { Async, useDocumentTitle, fmt, useAsync } from "../ui";
 
 const Dist = ({ title, data }: { title: string; data: Record<string, number> }) => {
   const total = Object.values(data).reduce((a, b) => a + b, 0) || 1;
@@ -10,7 +10,7 @@ const Dist = ({ title, data }: { title: string; data: Record<string, number> }) 
       {Object.entries(data).map(([k, v]) => (
         <div key={k} className="row" style={{ marginTop: 4 }}>
           <span style={{ width: 130 }}>{k}</span>
-          <div style={{ flex: 1, background: "var(--surface-2)", borderRadius: 4, height: 10 }}><div style={{ width: `${(v / total) * 100}%`, background: "var(--accent)", height: 10, borderRadius: 4 }} /></div>
+          <div aria-hidden="true" style={{ flex: 1, background: "var(--surface-2)", borderRadius: 4, height: 10 }}><div style={{ width: `${(v / total) * 100}%`, background: "var(--accent)", height: 10, borderRadius: 4 }} /></div>
           <span style={{ width: 28, textAlign: "right" }}>{v}</span>
         </div>
       ))}
@@ -19,6 +19,7 @@ const Dist = ({ title, data }: { title: string; data: Record<string, number> }) 
 };
 
 export default function Insights() {
+  useDocumentTitle("Patterns and analytics");
   const ov = useAsync(api.overview);
   const pt = useAsync(api.patterns);
   const o = ov.data;
